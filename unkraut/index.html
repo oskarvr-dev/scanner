@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Unkraut-Scan</title>
+<meta name="theme-color" content="#0c100d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%2714%27 fill=%27%23e8b948%27/%3E%3C/svg%3E">
+<style>
+/* Plan: Erde-dunkel (#0c100d), Flächen (#151b17), Kartoffelgelb (#e8b948) für "Kartoffel",
+   Blattgrün (#74d27f) für "Unkraut", Korall (#ff7a63) nur für "falsch".
+   Schrift: System-Schrift, Überschriften eng gesetzt. Layout: eine Spalte, Demo zuerst. */
+:root{
+  --bg:#0c100d; --surface:#151b17; --surface-2:#1c241f; --line:rgba(255,255,255,.09);
+  --text:#eef1ec; --muted:#98a89c;
+  --kartoffel:#e8b948; --unkraut:#74d27f; --wrong:#ff7a63;
+  --ease-out:cubic-bezier(0.23,1,0.32,1);
+  --glass:rgba(24,31,27,.62);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{margin:0;background:var(--bg);color:var(--text);font:1rem/1.6 system-ui,-apple-system,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%;padding-bottom:env(safe-area-inset-bottom)}
+main{max-width:520px;margin:0 auto;padding:0 20px 72px}
+h1,h2,h3{font-family:system-ui,-apple-system,"SF Pro Display","Segoe UI",Roboto,sans-serif;margin:0}
+h1{font-size:clamp(2.2rem,10vw,3.5rem);line-height:1.03;letter-spacing:-.04em;font-weight:750}
+h2{font-size:clamp(1.7rem,6vw,2.1rem);line-height:1.1;letter-spacing:-.03em;font-weight:720;margin-bottom:.55em}
+h3{font-size:1.1rem;line-height:1.25;letter-spacing:-.01em;font-weight:650;margin:1.8em 0 .4em}
+p{margin:0 0 1em;max-width:60ch}
+a{color:var(--kartoffel)}
+.muted{color:var(--muted)}
+section{padding:0}
+:focus-visible{outline:2px solid var(--kartoffel);outline-offset:3px;border-radius:8px}
+
+.hero{padding:44px 0 0}
+.hero p{font-size:1.1rem;color:var(--muted);margin:16px 0 0}
+
+/* Demo */
+.demo{margin-top:28px}
+.stage{position:relative;aspect-ratio:1/1;width:100%;border-radius:26px;overflow:hidden;background:var(--surface);border:1px solid var(--line);display:grid;place-items:center}
+.stage img,.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+.stage img{transition:opacity .22s var(--ease-out),filter .22s var(--ease-out),transform .22s var(--ease-out)}
+.stage img.swap{opacity:0;filter:blur(8px);transform:scale(1.02)}
+.stage.has-img img.show,.stage.has-video video{display:block}
+.stage .empty{color:var(--muted);text-align:center;padding:28px;max-width:28ch}
+.stage.has-img .empty,.stage.has-video .empty{display:none}
+.chip{position:absolute;left:14px;bottom:14px;display:none;align-items:baseline;gap:10px;padding:10px 16px;border-radius:99px;background:var(--glass);-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%);border:1px solid var(--line);font-weight:700;font-size:1.25rem;letter-spacing:-.02em}
+.chip.on{display:inline-flex}
+.chip small{font-size:.95rem;font-weight:600;color:var(--text);opacity:.8;font-variant-numeric:tabular-nums}
+.chip.k b{color:var(--kartoffel)} .chip.u b{color:var(--unkraut)}
+
+.meter{margin-top:14px}
+.meter-labels{display:flex;justify-content:space-between;font-size:.95rem;font-weight:600;margin-bottom:8px;font-variant-numeric:tabular-nums}
+.meter-labels .k{color:var(--kartoffel)} .meter-labels .u{color:var(--unkraut)}
+.track{display:flex;height:14px;border-radius:99px;overflow:hidden;background:var(--surface-2)}
+.track i{display:block;height:100%;flex:1 1 0;min-width:0;transition:flex-grow .22s var(--ease-out)}
+.track.gap{gap:3px}
+.track .k{background:var(--kartoffel);border-radius:99px 3px 3px 99px}
+.track .u{background:var(--unkraut);border-radius:3px 99px 99px 3px}
+.hint{min-height:1.6em;margin:10px 0 0;color:var(--muted);font-size:.95rem}
+
+.thumbs{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:18px}
+.thumbs button{padding:0;overflow:hidden;aspect-ratio:1/1;border-radius:12px;min-height:0;border:2px solid transparent;background:var(--surface)}
+.thumbs button.sel{border-color:var(--text)}
+.thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+.thumbs-label{margin:22px 0 0;font-size:.9rem;color:var(--muted)}
+
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.actions .btn,.actions button{justify-content:center;text-align:center}
+button,.btn{font:inherit;font-weight:600;color:var(--text);background:var(--surface-2);border:1px solid var(--line);border-radius:14px;padding:12px 18px;cursor:pointer;min-height:48px;display:inline-flex;align-items:center;transition:transform .16s var(--ease-out),background .16s}
+button:active,.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--kartoffel);color:#1b1404;border-color:transparent}
+.btn input{display:none}
+@media (hover:hover) and (pointer:fine){button:hover,.btn:hover{background:#26322b} .btn.primary:hover{background:#f0c65f}}
+.status{font-size:.9rem;color:var(--muted);margin-top:10px;min-height:0}
+.status:empty{display:none}
+
+footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--line);font-size:.85rem;color:var(--muted)}
+footer p{max-width:68ch}
+
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *{transition-property:opacity,background-color,color!important;transition-duration:.15s!important}
+  .stage img.swap{filter:none;transform:none}
+  button:active,.btn:active{transform:none}
+}
+@media (prefers-reduced-transparency:reduce){
+  .chip{background:#1c241f;-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+@media (prefers-contrast:more){
+  :root{--line:rgba(255,255,255,.35);--muted:#c4d0c7}
+}
+</style>
+</head>
+<body>
+<main>
+
+<header class="hero">
+  <p><a href="../" style="color:inherit;opacity:.7;text-decoration:none">&larr; Beide Scanner</a></p>
+  <h1>Unkraut-Scan</h1>
+  <p>Halte die Kamera auf eine Pflanze oder wähle ein Bild. Die KI sagt dir, ob es Kartoffel oder Unkraut ist.</p>
+</header>
+
+<section id="demo" style="padding-top:0">
+  <div class="demo">
+    <div class="stage" id="stage">
+      <div class="empty">Noch kein Bild. Tippe unten ein Beispiel an, mache ein Foto oder starte die Live-Kamera.</div>
+      <img id="preview" alt="Ausgewähltes Bild zur Bestimmung">
+      <video id="video" playsinline muted></video>
+      <div class="chip" id="chip" aria-live="polite"><b id="chipName"></b><small id="chipPct"></small></div>
+    </div>
+
+    <div class="actions">
+      <label class="btn primary">Foto aufnehmen
+        <input type="file" id="file" accept="image/*" capture="environment">
+      </label>
+      <button id="cam" type="button">Live-Kamera</button>
+    </div>
+    <div class="status" id="status">Modell wird geladen …</div>
+
+    <div class="meter">
+      <div class="meter-labels"><span class="k">Kartoffel <span id="pk">–</span></span><span class="u"><span id="pu">–</span> Unkraut</span></div>
+      <div class="track" id="track" aria-hidden="true"><i class="k" id="fk"></i><i class="u" id="fu"></i></div>
+      <p class="hint" id="hint"></p>
+    </div>
+
+    <p class="thumbs-label">Beispiele: links Kartoffel, rechts Unkraut</p>
+    <div class="thumbs" id="thumbs"></div>
+
+  </div>
+</section>
+
+<footer>
+  <p>Das Modell läuft komplett auf deinem Gerät, es werden keine Bilder hochgeladen. Trainiert mit Bildausschnitten aus Roboflow Universe („potato-weed 1“ und „potato-weed 1111“ von DrStone, „potatoes-weeds-dataset“ von transformer) und dem „Potato Weed Dataset“ (Mendeley Data), zugeschnitten und verkleinert, Lizenz CC BY 4.0. Erstellt mit Google Teachable Machine und TensorFlow.js.</p>
+</footer>
+
+</main>
+
+<script src="vendor/tf.min.js"></script>
+<script src="vendor/teachablemachine-image.min.js"></script>
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var model = null, stream = null, loopOn = false, token = 0;
+  var statusEl = $('status'), stage = $('stage'), preview = $('preview'), video = $('video');
+
+  var examples = [
+    ['beispiele/kartoffel-1.jpg','Kartoffel'],['beispiele/kartoffel-2.jpg','Kartoffel'],['beispiele/kartoffel-3.jpg','Kartoffel'],
+    ['beispiele/unkraut-1.jpg','Unkraut'],['beispiele/unkraut-2.jpg','Unkraut'],['beispiele/unkraut-3.jpg','Unkraut']
+  ];
+  var thumbs = $('thumbs'), thumbBtns = [];
+  examples.forEach(function(e){
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('aria-label','Beispielbild laden (' + e[1] + ')');
+    var im = document.createElement('img'); im.src = e[0]; im.alt = '';
+    b.appendChild(im);
+    b.addEventListener('click', function(){ stopCam(); select(b); showImage(e[0]); });
+    thumbs.appendChild(b); thumbBtns.push(b);
+  });
+  function select(b){ thumbBtns.forEach(function(x){ x.classList.toggle('sel', x === b); }); }
+
+  /* Immer dasselbe Eingabeformat: mittig quadratisch zuschneiden, auf 224 x 224 skalieren.
+     Sonst hängt das Ergebnis von der Anzeigegröße des Bildes auf dem Bildschirm ab. */
+  var cv = document.createElement('canvas'); cv.width = cv.height = 224;
+  var cx = cv.getContext('2d');
+  function toCanvas(el){
+    var w = el.naturalWidth || el.videoWidth, h = el.naturalHeight || el.videoHeight;
+    var side = Math.min(w, h);
+    cx.drawImage(el, (w - side) / 2, (h - side) / 2, side, side, 0, 0, 224, 224);
+    return cv;
+  }
+  function predict(el){ return model.predict(toCanvas(el)); }
+
+  function pct(x){ return Math.round(x * 100); }
+
+  function render(preds){
+    var k = 0, u = 0;
+    preds.forEach(function(p){
+      if (p.className === 'Kartoffel') k = p.probability;
+      if (p.className === 'Unkraut') u = p.probability;
+    });
+    $('fk').style.flexGrow = k; $('fu').style.flexGrow = u;
+    $('track').classList.toggle('gap', k > 0.03 && u > 0.03);
+    $('pk').textContent = pct(k) + ' %'; $('pu').textContent = pct(u) + ' %';
+    var isK = k >= u, conf = Math.max(k,u);
+    var chip = $('chip');
+    chip.className = 'chip on ' + (isK ? 'k' : 'u');
+    $('chipName').textContent = isK ? 'Kartoffel' : 'Unkraut';
+    $('chipPct').textContent = pct(conf) + ' %';
+    $('hint').textContent = conf < 0.7 ? 'Unsicher. Hier würde der Roboter nichts tun.' : 'Die KI ist sich ziemlich sicher. Das heißt nicht, dass sie recht hat.';
+  }
+
+  function waitImg(img){
+    return new Promise(function(res, rej){
+      if (img.complete && img.naturalWidth) return res();
+      img.onload = function(){ res(); }; img.onerror = function(){ rej(new Error('Bild konnte nicht geladen werden')); };
+    });
+  }
+
+  function showImage(src){
+    if (!model) { statusEl.textContent = 'Modell lädt noch, einen Moment.'; return; }
+    var my = ++token;
+    stage.classList.remove('has-video'); stage.classList.add('has-img');
+    preview.classList.add('show', 'swap');
+    var delay = reduce ? 0 : 120;
+    setTimeout(function(){
+      if (my !== token) return;
+      preview.src = src;
+      waitImg(preview).then(function(){ return predict(preview); }).then(function(p){
+        if (my !== token) return;
+        render(p); preview.classList.remove('swap'); statusEl.textContent = '';
+      }).catch(function(e){ statusEl.textContent = 'Fehler: ' + e.message; });
+    }, delay);
+  }
+
+  $('file').addEventListener('change', function(ev){
+    var f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    stopCam(); select(null);
+    showImage(URL.createObjectURL(f));
+    ev.target.value = '';
+  });
+
+  /* Live-Kamera */
+  function stopCam(){
+    loopOn = false;
+    if (stream){ stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; }
+    video.srcObject = null;
+    stage.classList.remove('has-video');
+    $('cam').textContent = 'Live-Kamera';
+  }
+  function loop(){
+    if (!loopOn) return;
+    predict(video).then(render).then(function(){
+      setTimeout(function(){ requestAnimationFrame(loop); }, 150);
+    }).catch(function(){ loopOn = false; });
+  }
+  $('cam').addEventListener('click', function(){
+    if (stream){ stopCam(); return; }
+    if (!model){ statusEl.textContent = 'Modell lädt noch, einen Moment.'; return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      statusEl.textContent = 'Live-Kamera geht nur über https. Nimm stattdessen „Foto aufnehmen“.'; return;
+    }
+    navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}, audio:false}).then(function(s){
+      stream = s; video.srcObject = s; return video.play();
+    }).then(function(){
+      token++; select(null);
+      stage.classList.remove('has-img'); preview.classList.remove('show'); stage.classList.add('has-video');
+      $('cam').textContent = 'Kamera stoppen';
+      statusEl.textContent = 'Halte die Kamera nah an eine Pflanze. Das Bild bleibt auf deinem Gerät.';
+      loopOn = true; loop();
+    }).catch(function(){
+      stopCam();
+      statusEl.textContent = 'Kein Kamerazugriff. Erlaube die Kamera im Browser oder nutze „Foto aufnehmen“.';
+    });
+  });
+
+  if (location.protocol === 'file:'){
+    statusEl.textContent = 'Diese Seite muss über einen Link (http oder https) geöffnet werden. Direkt aus dem Ordner kann der Browser das Modell nicht laden.';
+    return;
+  }
+  tmImage.load('modell/model.json', 'modell/metadata.json').then(function(m){
+    model = m; select(thumbBtns[0]); showImage(examples[0][0]);
+  }).catch(function(e){ statusEl.textContent = 'Modell konnte nicht geladen werden: ' + e.message; });
+})();
+</script>
+</body>
+</html>
